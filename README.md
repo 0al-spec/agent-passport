@@ -5,6 +5,7 @@ This repository provides a comprehensive specification for the **Agent Passport*
 ## Drafts
 
 - [Agent Passport RFC](https://github.com/0al-spec/agent-passport/blob/main/drafts/agent-passport.md)
+- [Proposal for binding an Agent Passport to an ANS identity](drafts/ans-identity-binding.md)
 
 ## CLI validator
 
