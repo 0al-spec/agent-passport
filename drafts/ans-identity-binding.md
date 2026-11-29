@@ -86,6 +86,69 @@ to identify a particular executable also needs a workload integrity or
 attestation check. If the application grants only `process_logs`, it denies a
 request to delete archived logs even on this authenticated connection.
 
+## Micro-example: matching an enrolled identity
+
+This executable Python example isolates the final matching decision. The two
+inputs stand for facts returned by trusted verification of the Passport and
+the ANS-6 mTLS connection. The enrollment is operator configuration. The
+values are fixtures: no Passport signature, certificate, transparency log, or
+status is checked by this example. A real verifier supplies these facts only
+after all checks in the preceding section succeed for the current connection.
+
+```python
+from dataclasses import dataclass, replace
+
+
+@dataclass(frozen=True)
+class VerifiedPassport:
+    issuer: str
+    uid: str
+    ans_name: str
+
+
+@dataclass(frozen=True)
+class VerifiedPeer:
+    ans_name: str
+
+
+def matches_enrollment(passport, peer, enrolled):
+    identity = (passport.issuer, passport.uid, passport.ans_name)
+    return identity in enrolled and passport.ans_name == peer.ans_name
+
+
+passport = VerifiedPassport(
+    issuer="InternalCorpCA",
+    uid="123e4567-e89b-12d3-a456-426614174000",
+    ans_name="ans://v2.1.0.log-processor.example.com",
+)
+peer = VerifiedPeer(ans_name="ans://v2.1.0.log-processor.example.com")
+enrolled = {
+    ("InternalCorpCA", "123e4567-e89b-12d3-a456-426614174000",
+     "ans://v2.1.0.log-processor.example.com"),
+}
+
+cases = [
+    ("matching identity", passport, peer, enrolled, True),
+    ("different issuer", replace(passport, issuer="OtherCA"), peer, enrolled, False),
+    ("different UID", replace(passport, uid="another-agent"), peer, enrolled, False),
+    ("different ANS version", passport,
+     replace(peer, ans_name="ans://v2.2.0.log-processor.example.com"), enrolled, False),
+    ("missing enrollment", passport, peer, set(), False),
+]
+for label, candidate, caller, registrations, expected in cases:
+    result = matches_enrollment(candidate, caller, registrations)
+    if result != expected:
+        raise AssertionError(f"{label}: expected {expected}, got {result}")
+    print(f"{label}: {result}")
+```
+
+Copy the block to a file and run it with Python 3. The output is `True` for
+the matching identity and `False` for each other case. These exact string
+comparisons assume the selected verification profile has already defined and
+applied the ANS name comparison rules. A successful match provides identity
+binding for the current connection, subject to the preceding verification
+steps. Action authorization remains a separate application decision.
+
 ## Delegation and context provenance in Agent Surface Protocol
 
 In the GAIA presentation at IETF 127, slides 12–13 describe discovery, A2A/MCP
@@ -106,6 +169,15 @@ binds the verified envelope. A rotation that changes its key-binding value
 requires a new Grant. Live badge responses stay with the verifier.
 An ANS name alone cannot issue a Grant or attest to an action's effect.
 [ASP identity evidence and Passport profile][asp-id] · [Subdelegation][asp-child] · [Action receipts][asp-receipts] · [Data Exposure Contract][asp-data]
+
+The experimental TypeScript SDK's Hello consumer demonstrates how an
+identity-evidence envelope is included in both a semantic Grant request and a
+selected Grant. Its offline validators check representation and exact equality
+against independently supplied host expectations. The verifier remains
+responsible for deriving those expectations from authenticated evidence.
+The separate SpecSpace experiment demonstrates an issuer signature check and
+an agent key challenge with a local identity format. It provides a useful
+comparison for a future ANS adapter. [SDK Hello consumer][sdk-hello] · [SDK request–Grant composition][sdk-compose] · [SpecSpace experiment][specspace-example]
 
 ## How to evaluate the proposal
 
@@ -140,3 +212,6 @@ adding a resolver or advertising ASP interoperability.
 [asp-child]: https://github.com/0al-spec/agent-surface/blob/834003bcb0a37748725d366d675f48cb94541239/drafts/modules/authorization.md#subdelegation
 [asp-receipts]: https://github.com/0al-spec/agent-surface/blob/834003bcb0a37748725d366d675f48cb94541239/drafts/modules/evidence.md#receipt-requirements
 [asp-data]: https://github.com/0al-spec/agent-surface/blob/834003bcb0a37748725d366d675f48cb94541239/drafts/modules/privacy.md#data-exposure-contract
+[sdk-hello]: https://github.com/0al-spec/agent-surface-js/blob/f279751f674f48e438b8692813633f1158c5ee19/examples/consumers/hello/README.md
+[sdk-compose]: https://github.com/0al-spec/agent-surface-js/blob/f279751f674f48e438b8692813633f1158c5ee19/docs/offline-request-grant-composition.md
+[specspace-example]: https://github.com/0al-spec/agent-surface/blob/834003bcb0a37748725d366d675f48cb94541239/reference/adoption/contextbuilder/https-draft.md
