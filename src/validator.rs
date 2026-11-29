@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use base64::Engine;
-use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256, Sha512};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 use crate::model::{
     AgentIntegrity, Capability, CapabilitySignature, CodeHash, Document, FileSystemAccess,
@@ -234,7 +234,7 @@ fn validate_metadata(metadata: &Metadata, report: &mut ValidationReport) {
     }
 
     if let Some(issue_date) = issue_date {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         if issue_date > now {
             report.error(
                 "$.passport.metadata.issueDate",
@@ -251,7 +251,7 @@ fn validate_metadata(metadata: &Metadata, report: &mut ValidationReport) {
             );
         }
 
-        if expiry_date <= Utc::now() {
+        if expiry_date <= OffsetDateTime::now_utc() {
             report.error(
                 "$.passport.metadata.expiryDate",
                 "passport is expired according to expiryDate",
@@ -805,14 +805,14 @@ fn validate_timestamp(
     value: &str,
     path: &str,
     report: &mut ValidationReport,
-) -> Option<DateTime<Utc>> {
+) -> Option<OffsetDateTime> {
     if value.trim().is_empty() {
         report.error(path, "timestamp must not be empty");
         return None;
     }
 
-    match DateTime::parse_from_rfc3339(value) {
-        Ok(timestamp) => Some(timestamp.with_timezone(&Utc)),
+    match OffsetDateTime::parse(value, &Rfc3339) {
+        Ok(timestamp) => Some(timestamp),
         Err(error) => {
             report.error(
                 path,
@@ -888,7 +888,7 @@ fn decode_hex(value: &str) -> Option<Vec<u8>> {
     }
 
     let mut bytes = Vec::with_capacity(value.len() / 2);
-    for chunk in value.as_bytes().chunks_exact(2) {
+    for chunk in value.as_bytes().as_chunks::<2>().0 {
         let high = hex_digit(chunk[0])?;
         let low = hex_digit(chunk[1])?;
         bytes.push((high << 4) | low);
@@ -1026,6 +1026,36 @@ mod tests {
             .checks
             .iter()
             .any(|check| check.path == "$.passport.metadata.expiryDate"));
+    }
+
+    #[test]
+    fn compares_timestamps_with_different_offsets() {
+        let source = valid_passport()
+            .replace("2025-01-01T00:00:00Z", "2025-01-01T03:00:00+03:00")
+            .replace(VALID_EXPIRY_DATE, "2024-12-31T20:00:00-04:00");
+
+        let report = validate_str(&source, &CheckOptions::default());
+
+        assert!(report.checks.iter().any(|check| {
+            check.path == "$.passport.metadata.expiryDate"
+                && check.message.contains("later than issueDate")
+        }));
+    }
+
+    #[test]
+    fn rejects_invalid_timestamps() {
+        for timestamp in ["", "2025-02-30T00:00:00Z", "2025-01-01"] {
+            let source = valid_passport().replace("2025-01-01T00:00:00Z", timestamp);
+            let report = validate_str(&source, &CheckOptions::default());
+
+            assert!(
+                report.checks.iter().any(|check| {
+                    check.path == "$.passport.metadata.issueDate"
+                        && check.message.contains("timestamp")
+                }),
+                "invalid timestamp was accepted: {timestamp:?}"
+            );
+        }
     }
 
     #[test]
