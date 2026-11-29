@@ -181,8 +181,11 @@ comparison for a future ANS adapter. [SDK Hello consumer][sdk-hello] · [SDK req
 
 ## How to evaluate the proposal
 
-Start with offline fixtures, a fixed clock and independently configured trust
-roots. These are proposed acceptance cases for a future verifier.
+The [local binding pilot][local-pilot] exercises the signed claim, enrollment
+and a real loopback mTLS connection with a fixed clock and test trust roots.
+It uses the ANS Go SDK with in-process DNS and Transparency Log fixtures. The
+pilot's narrow signing profile and observed scope are documented with the
+example. The following cases describe the intended production verifier.
 
 | Fixture | Expected result |
 | --- | --- |
@@ -215,3 +218,4 @@ adding a resolver or advertising ASP interoperability.
 [sdk-hello]: https://github.com/0al-spec/agent-surface-js/blob/f279751f674f48e438b8692813633f1158c5ee19/examples/consumers/hello/README.md
 [sdk-compose]: https://github.com/0al-spec/agent-surface-js/blob/f279751f674f48e438b8692813633f1158c5ee19/docs/offline-request-grant-composition.md
 [specspace-example]: https://github.com/0al-spec/agent-surface/blob/834003bcb0a37748725d366d675f48cb94541239/reference/adoption/contextbuilder/https-draft.md
+[local-pilot]: ../examples/ans-binding-pilot/README.md
